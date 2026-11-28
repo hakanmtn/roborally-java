@@ -16,75 +16,93 @@ import java.util.Set;
 public class BoardLoader {
 
   public BoardDefinition load(JsonArray gameMap) {
+    if (gameMap.isEmpty()) {
+      throw new IllegalArgumentException("Game map must not be empty");
+    }
     Board board = new Board();
 
     int width = gameMap.size();
-    int height = gameMap.get(0).getAsJsonArray().size();
+    int height = readArray(gameMap.get(0), "Map column 0").size();
 
     for (int x = 0; x < width; x++) {
-      JsonArray column = gameMap.get(x).getAsJsonArray();
+      JsonArray column = readArray(gameMap.get(x), "Map column " + x);
+
+      if (column.size() != height) {
+        throw new IllegalArgumentException("All columns must have the same height");
+      }
 
       for (int y = 0; y < height; y++) {
-        JsonArray elements = column.get(y).getAsJsonArray();
+        JsonArray elements = readArray(column.get(y), "Cell at (" + x + ", " + y + ")");
+
+        if (elements.isEmpty()) {
+          throw new IllegalArgumentException("Cell elements must not be empty");
+        }
 
         if (elements.size() == 1 && elements.get(0).isJsonNull()) {
           continue;
         }
-        JsonObject firstElement = elements.get(0).getAsJsonObject();
-        String boardName = firstElement.get("isOnBoard").getAsString();
+        JsonObject firstElement = readObject(elements.get(0), "First cell element");
+        String boardName = readString(firstElement.get("isOnBoard"), "Board name");
 
         Cell cell = new Cell(new Position(x, y), boardName);
 
         for (JsonElement elementValue : elements) {
-          JsonObject element = elementValue.getAsJsonObject();
-          String type = element.get("type").getAsString();
+          JsonObject element = readObject(elementValue, "Cell element");
+
+          String elementBoardName = readString(element.get("isOnBoard"), "Board name");
+
+          if (!boardName.equals(elementBoardName)) {
+            throw new IllegalArgumentException(
+                "All elements in a cell must have the same board name");
+          }
+
+          String type = readString(element.get("type"), "Element type");
 
           switch (type) {
             case "Empty" -> {}
             case "StartPoint" -> cell.addElement(new StartPoint());
             case "Wall" -> {
-              JsonArray orientations = element.getAsJsonArray("orientations");
+              JsonArray orientations = readArray(element.get("orientations"), "Wall orientations");
+
               Set<Direction> blockedEdges = new HashSet<>();
 
               for (JsonElement orientation : orientations) {
-                Direction direction = parseDirection(orientation.getAsString());
+                Direction direction = parseDirection(readString(orientation, "Wall orientation"));
                 blockedEdges.add(direction);
               }
 
               cell.addElement(new Wall(blockedEdges));
             }
             case "Laser" -> {
-              JsonArray orientations = element.getAsJsonArray("orientations");
-              Direction firingDirection = parseDirection(orientations.get(0).getAsString());
+              Direction firingDirection = parseDirection(readSingleOrientation(element, "Laser"));
 
-              int beamCount = element.get("count").getAsInt();
+              int beamCount = readInteger(element.get("count"), "Laser count");
 
               cell.addElement(new Laser(firingDirection, beamCount));
             }
             case "Pit" -> cell.addElement(new Pit());
             case "CheckPoint" -> {
-              int count = element.get("count").getAsInt();
+              int count = readInteger(element.get("count"), "Checkpoint count");
               cell.addElement(new Checkpoint(count));
             }
             case "EnergySpace" -> {
-              int count = element.get("count").getAsInt();
+              int count = readInteger(element.get("count"), "EnergySpace count");
               cell.addElement(new EnergySpace(count));
             }
             case "RestartPoint" -> {
-              JsonArray orientations = element.getAsJsonArray("orientations");
-              Direction direction = parseDirection(orientations.get(0).getAsString());
+              JsonArray orientations =
+                  readArray(element.get("orientations"), "RestartPoint orientations");
+              Direction direction = parseDirection(readSingleOrientation(element, "RestartPoint"));
 
               cell.addElement(new RestartPoint(direction));
             }
             case "Antenna" -> {
-              JsonArray orientations = element.getAsJsonArray("orientations");
-              Direction direction = parseDirection(orientations.get(0).getAsString());
+              Direction direction = parseDirection(readSingleOrientation(element, "Antenna"));
 
               cell.addElement(new Antenna(direction));
             }
             case "Gear" -> {
-              JsonArray orientations = element.getAsJsonArray("orientations");
-              String rotation = orientations.get(0).getAsString();
+              String rotation = readSingleOrientation(element, "Gear");
 
               RotationDirection direction =
                   switch (rotation) {
@@ -99,28 +117,37 @@ public class BoardLoader {
             }
 
             case "PushPanel" -> {
-              JsonArray orientations = element.getAsJsonArray("orientations");
-              Direction direction = parseDirection(orientations.get(0).getAsString());
+              Direction direction = parseDirection(readSingleOrientation(element, "PushPanel"));
 
-              JsonArray registers = element.getAsJsonArray("registers");
+              JsonArray registers = readArray(element.get("registers"), "PushPanel registers");
               Set<Integer> activeRegisters = new HashSet<>();
               for (int i = 0; i < registers.size(); i++) {
-                activeRegisters.add(registers.get(i).getAsInt());
+                activeRegisters.add(readInteger(registers.get(i), "PushPanel register"));
               }
 
               cell.addElement(new PushPanel(direction, activeRegisters));
             }
 
             case "ConveyorBelt" -> {
-              JsonArray orientations = element.getAsJsonArray("orientations");
-              Direction exitDirection = parseDirection(orientations.get(0).getAsString());
+              JsonArray orientations =
+                  readArray(element.get("orientations"), "ConveyorBelt orientations");
 
-              Set<Direction> entryDirections = new HashSet<>();
-              for (int i = 1; i < orientations.size(); i++) {
-                entryDirections.add(parseDirection(orientations.get(i).getAsString()));
+              if (orientations.size() < 2) {
+                throw new IllegalArgumentException(
+                    "ConveyorBelt must have at least two orientations");
               }
 
-              int speed = element.get("speed").getAsInt();
+              Direction exitDirection =
+                  parseDirection(readString(orientations.get(0), "ConveyorBelt exit direction"));
+              Set<Direction> entryDirections = new HashSet<>();
+
+              for (int i = 1; i < orientations.size(); i++) {
+                entryDirections.add(
+                    parseDirection(
+                        readString(orientations.get(i), "ConveyorBelt entry direction")));
+              }
+
+              int speed = readInteger(element.get("speed"), "ConveyorBelt speed");
 
               cell.addElement(new ConveyorBelt(speed, exitDirection, entryDirections));
             }
@@ -143,5 +170,65 @@ public class BoardLoader {
       case "left" -> Direction.WEST;
       default -> throw new IllegalArgumentException("Unknown direction: " + direction);
     };
+  }
+
+  private int readInteger(JsonElement value, String fieldName) {
+    if (value == null || value.isJsonNull()) {
+      throw new IllegalArgumentException(fieldName + " is required");
+    }
+
+    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+      throw new IllegalArgumentException(fieldName + " must be a JSON number");
+    }
+
+    try {
+      return value.getAsBigDecimal().intValueExact();
+    } catch (ArithmeticException | NumberFormatException e) {
+      throw new IllegalArgumentException(fieldName + " must be an integer within the int range", e);
+    }
+  }
+
+  private JsonArray readArray(JsonElement value, String fieldName) {
+    if (value == null || value.isJsonNull()) {
+      throw new IllegalArgumentException(fieldName + " is required");
+    }
+
+    if (!value.isJsonArray()) {
+      throw new IllegalArgumentException(fieldName + " must be a JSON array");
+    }
+
+    return value.getAsJsonArray();
+  }
+
+  private String readSingleOrientation(JsonObject element, String elementType) {
+    JsonArray orientations = readArray(element.get("orientations"), elementType + "orientations");
+
+    if (orientations.size() != 1) {
+      throw new IllegalArgumentException(elementType + " must have exactly one orientation");
+    }
+
+    return readString(orientations.get(0), elementType + " orientation");
+  }
+
+  private String readString(JsonElement value, String fieldName) {
+    if (value == null || value.isJsonNull()) {
+      throw new IllegalArgumentException(fieldName + " is required");
+    }
+    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+      throw new IllegalArgumentException(fieldName + " must be a JSON string");
+    }
+
+    return value.getAsString();
+  }
+
+  private JsonObject readObject(JsonElement value, String fieldName) {
+    if (value == null || value.isJsonNull()) {
+      throw new IllegalArgumentException(fieldName + " is required");
+    }
+    if (!value.isJsonObject()) {
+      throw new IllegalArgumentException(fieldName + " must be a JSON object");
+    }
+
+    return value.getAsJsonObject();
   }
 }

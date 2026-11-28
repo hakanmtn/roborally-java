@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import io.github.hakanmtn.roborally.model.Direction;
 import io.github.hakanmtn.roborally.model.Position;
 import io.github.hakanmtn.roborally.model.RotationDirection;
+import io.github.hakanmtn.roborally.model.board.Board;
 import io.github.hakanmtn.roborally.model.board.BoardDefinition;
 import io.github.hakanmtn.roborally.model.board.Cell;
 import io.github.hakanmtn.roborally.model.board.element.*;
@@ -442,5 +443,279 @@ class BoardLoaderTest {
 
     assertEquals(Direction.EAST, belt.getExitDirection());
     assertEquals(Set.of(Direction.WEST, Direction.NORTH), belt.getEntryDirections());
+  }
+
+  @Test
+  void rejectsEmptyMap() {
+    BoardLoader loader = new BoardLoader();
+
+    assertThrows(IllegalArgumentException.class, () -> loader.load(new JsonArray()));
+  }
+
+  @Test
+  void rejectsColumnsWithDifferentHeights() {
+    JsonArray gameMap =
+        JsonParser.parseString(
+                """
+        [
+          [
+            [{"type": "Empty", "isOnBoard": "4A"}]
+          ],
+          [
+            [{"type": "Empty", "isOnBoard": "4A"}],
+            [{"type": "Pit", "isOnBoard": "4A"}]
+          ]
+        ]
+        """)
+            .getAsJsonArray();
+
+    assertThrows(IllegalArgumentException.class, () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsEmptyCellElementArray() {
+    JsonArray gameMap =
+        JsonParser.parseString(
+                """
+        [
+          [
+            []
+          ]
+        ]
+        """)
+            .getAsJsonArray();
+
+    assertThrows(IllegalArgumentException.class, () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsDifferentBoardNamesWithinSameCell() {
+    JsonArray gameMap =
+        JsonParser.parseString(
+                """
+        [
+          [
+            [
+              {"type": "StartPoint", "isOnBoard": "4A"},
+              {
+                "type": "Wall",
+                "isOnBoard": "5B",
+                "orientations": ["top"]
+              }
+            ]
+          ]
+        ]
+        """)
+            .getAsJsonArray();
+
+    assertThrows(IllegalArgumentException.class, () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsFractionalCheckpointNumber() {
+    JsonArray gameMap =
+        JsonParser.parseString(
+                """
+        [
+          [
+            [
+              {
+                "type": "CheckPoint",
+                "isOnBoard": "4A",
+                "count": 2.5
+              }
+            ]
+          ]
+        ]
+        """)
+            .getAsJsonArray();
+
+    assertThrows(IllegalArgumentException.class, () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsLaserWithMultipleDirections() {
+    JsonArray gameMap =
+        JsonParser.parseString(
+                """
+        [
+          [
+            [
+              {
+                "type": "Laser",
+                "isOnBoard": "4A",
+                "orientations": ["right", "left"],
+                "count": 1
+              }
+            ]
+          ]
+        ]
+        """)
+            .getAsJsonArray();
+
+    assertThrows(IllegalArgumentException.class, () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsLaserWithoutOrientations() {
+    JsonArray gameMap =
+        JsonParser.parseString(
+                """
+        [
+          [
+            [
+              {
+                "type": "Laser",
+                "isOnBoard": "4A",
+                "count": 1
+              }
+            ]
+          ]
+        ]
+        """)
+            .getAsJsonArray();
+
+    assertThrows(IllegalArgumentException.class, () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsRestartPointWithMultipleDirections() {
+    JsonArray gameMap =
+        JsonParser.parseString(
+                """
+        [
+          [
+            [
+              {
+                "type": "RestartPoint",
+                "isOnBoard": "4A",
+                "orientations": ["bottom", "left"]
+              }
+            ]
+          ]
+        ]
+        """)
+            .getAsJsonArray();
+
+    assertThrows(IllegalArgumentException.class, () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsConveyorBeltWithEmptyOrientations() {
+    JsonArray gameMap = JsonParser.parseString("""
+        [
+          [
+            [
+              {
+                "type": "ConveyorBelt",
+                "isOnBoard": "4A",
+                "speed": 2,
+                "orientations": []
+              }
+            ]
+          ]
+        ]
+        """).getAsJsonArray();
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsElementWithoutBoardName() {
+    JsonArray gameMap = JsonParser.parseString("""
+        [
+          [
+            [
+              {"type": "StartPoint"}
+            ]
+          ]
+        ]
+        """).getAsJsonArray();
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsColumnThatIsNotAnArray() {
+    JsonArray gameMap = JsonParser.parseString("""
+        [
+          {"type": "Empty", "isOnBoard": "4A"}
+        ]
+        """).getAsJsonArray();
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsCellThatIsNotAnArray() {
+    JsonArray gameMap = JsonParser.parseString("""
+        [
+          [
+            {"type": "Empty", "isOnBoard": "4A"}
+          ]
+        ]
+        """).getAsJsonArray();
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void rejectsCellElementThatIsNotAnObject() {
+    JsonArray gameMap = JsonParser.parseString("""
+        [
+          [
+            ["StartPoint"]
+          ]
+        ]
+        """).getAsJsonArray();
+
+    assertThrows(
+            IllegalArgumentException.class,
+            () -> new BoardLoader().load(gameMap));
+  }
+
+  @Test
+  void preservesBoardWhenMappedAndLoaded() {
+    Board original =  new Board();
+
+    Cell startCell = new Cell(new Position(0,0), "4A");
+    startCell.addElement(new StartPoint());
+    startCell.addElement(new Wall(Set.of(Direction.NORTH)));
+    original.addCell(startCell);
+
+    Cell emptyCell = new Cell(new Position(1,0), "5B");
+    original.addCell(emptyCell);
+
+    JsonArray gameMap = new BoardMapper().mapBoard(original, 2,2);
+    BoardDefinition loaded = new BoardLoader().load(gameMap);
+
+    assertEquals(2, loaded.width());
+    assertEquals(2, loaded.height());
+
+    Cell loadedStart = loaded.board().getCell(new Position(0,0));
+    assertNotNull(loadedStart);
+    assertEquals("4A" , loadedStart.getBoardName());
+    assertEquals(2, loadedStart.getElements().size());
+    assertInstanceOf(StartPoint.class, loadedStart.getElements().get(0));
+
+    Wall wall = assertInstanceOf(Wall.class, loadedStart.getElements().get(1));
+    assertEquals(Set.of(Direction.NORTH), wall.getBlockedEdges());
+
+    Cell loadedEmpty = loaded.board().getCell(new Position(1,0));
+    assertNotNull(loadedEmpty);
+    assertEquals("5B" , loadedEmpty.getBoardName());
+    assertTrue(loadedEmpty.getElements().isEmpty());
+
+    assertNull(loaded.board().getCell(new Position(0,1)));
+    assertNull(loaded.board().getCell(new Position(1,1)));
+
   }
 }
