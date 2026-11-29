@@ -1,0 +1,12 @@
+[
+  [
+    [
+      {
+        "type": "Laser",
+        "isOnBoard": "4A",
+        "orientations": ["right"],
+        "count": 2.5
+      }
+    ]
+  ]
+]
