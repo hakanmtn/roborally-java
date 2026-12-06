@@ -65,6 +65,8 @@ public class UniversityBoardLoader {
         element = new JsonObject();
         element.addProperty("type", "Empty");
         element.addProperty("isOnBoard", source.get("isOnBoard").getAsString());
+      } else if ("EnergySpace".equals(type) && !element.has("count")) {
+        element.addProperty("count", 1);
       }
 
       elements.add(element);

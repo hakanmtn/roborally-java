@@ -8,9 +8,11 @@ import io.github.hakanmtn.roborally.model.Direction;
 import io.github.hakanmtn.roborally.model.Position;
 import io.github.hakanmtn.roborally.model.board.BoardDefinition;
 import io.github.hakanmtn.roborally.model.board.Cell;
-import io.github.hakanmtn.roborally.model.board.element.Laser;
-import io.github.hakanmtn.roborally.model.board.element.StartPoint;
-import io.github.hakanmtn.roborally.model.board.element.Wall;
+import io.github.hakanmtn.roborally.model.board.element.*;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -460,5 +462,105 @@ class UniversityBoardLoaderTest {
             .getAsJsonArray();
 
     assertThrows(IllegalArgumentException.class, () -> new UniversityBoardLoader().load(mapData));
+  }
+
+  @Test
+  void loadsEnergySpaceWithOneInitialCubeCountIsMissing() {
+    JsonArray mapData =
+        JsonParser.parseString(
+                """
+        [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "EnergySpace",
+            "isOnBoard": "5B"
+          }
+        ]
+        """)
+            .getAsJsonArray();
+
+    BoardDefinition definition = new UniversityBoardLoader().load(mapData);
+    Cell cell = definition.board().getCell(new Position(0, 0));
+    assertNotNull(cell);
+
+    EnergySpace energySpace = assertInstanceOf(EnergySpace.class, cell.getElements().get(0));
+
+    assertEquals(1, energySpace.getCount());
+  }
+
+  @Test
+  void preservesExplicitEnergySpaceCount() {
+    JsonArray mapData =
+        JsonParser.parseString(
+                """
+        [
+          {
+            "x": 0,
+            "y": 0,
+            "type": "EnergySpace",
+            "isOnBoard": "5B",
+            "count": 0
+          }
+        ]
+        """)
+            .getAsJsonArray();
+
+    BoardDefinition definition = new UniversityBoardLoader().load(mapData);
+
+    Cell cell = definition.board().getCell(new Position(0, 0));
+    assertNotNull(cell);
+
+    EnergySpace energySpace = assertInstanceOf(EnergySpace.class, cell.getElements().get(0));
+    assertEquals(0, energySpace.getCount());
+  }
+
+  @Test
+  void loadsDizzyHighwayWithExpectedDimensionsAndElements() throws IOException {
+    try (InputStream stream = getClass().getResourceAsStream("/maps/DizzyHighway.json")) {
+
+      assertNotNull(stream, "DizzyHighway.json resource must exist");
+
+      try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+
+        JsonArray mapData = JsonParser.parseReader(reader).getAsJsonArray();
+
+        BoardDefinition definition = new UniversityBoardLoader().load(mapData);
+
+        assertEquals(13, definition.width());
+        assertEquals(10, definition.height());
+
+        Cell laserCell = definition.board().getCell(new Position(6, 4));
+        assertNotNull(laserCell);
+
+        Laser laser = null;
+
+        for (BoardElement element : laserCell.getElements()) {
+          if (element instanceof Laser foundLaser) {
+            laser = foundLaser;
+            break;
+          }
+        }
+
+        assertNotNull(laser, "Expected laser at (6, 4)");
+        assertEquals(Direction.NORTH, laser.getFiringDirection());
+        assertEquals(1, laser.getBeamCount());
+
+        Cell energyCell = definition.board().getCell(new Position(12, 0));
+        assertNotNull(energyCell);
+
+        EnergySpace energySpace = null;
+
+        for (BoardElement element : energyCell.getElements()) {
+          if (element instanceof EnergySpace foundEnergySpace) {
+            energySpace = foundEnergySpace;
+            break;
+          }
+        }
+
+        assertNotNull(energySpace, "Expected energy space at (12, 0)");
+        assertEquals(1, energySpace.getCount());
+      }
+    }
   }
 }
