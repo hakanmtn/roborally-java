@@ -198,7 +198,7 @@ public class ClientHandler implements Runnable {
   private void handlePlayerValues(int clientId, PlayerValuesBody selection) throws IOException {
 
     if (!server.trySelectFigure(clientId, selection)) {
-      sendError("Figure already taken.");
+      sendError("Figure selection rejected. Figure may be taken or game already started.");
       return;
     }
 
@@ -210,7 +210,9 @@ public class ClientHandler implements Runnable {
 
     Integer previousSelectorId = server.getMapSelectorId();
     if (!server.trySetReady(clientId, status.ready())) {
-      sendError("Select a figure before setting your ready status.");
+      sendError(
+              "Ready status change rejected. Select a figure first; "
+                      + "changes are not allowed after the game has started.");
       return;
     }
 

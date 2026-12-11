@@ -101,6 +101,11 @@ public class ChatServer {
   }
 
   synchronized boolean trySelectFigure(int clientId, PlayerValuesBody selection) {
+
+    if(gameStarted) {
+      return false;
+    }
+
     for (var entry : playerSelections.entrySet()) {
       int ownerId = entry.getKey();
       int selectedFigure = entry.getValue().figure();
@@ -130,6 +135,11 @@ public class ChatServer {
   }
 
   synchronized boolean trySetReady(int clientId, boolean ready) {
+
+    if (gameStarted) {
+      return false;
+    }
+
     if (!playerSelections.containsKey(clientId)) {
       return false;
     }
@@ -166,6 +176,11 @@ public class ChatServer {
   }
 
   synchronized boolean trySelectMap(int clientId, String map) {
+
+    if(gameStarted) {
+      return false;
+    }
+
     Integer selectorId = getMapSelectorId();
 
     if (selectorId == null || selectorId.intValue() != clientId) {
