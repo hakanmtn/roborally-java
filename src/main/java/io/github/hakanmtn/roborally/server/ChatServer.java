@@ -1,5 +1,7 @@
 package io.github.hakanmtn.roborally.server;
 
+import com.google.gson.JsonArray;
+import io.github.hakanmtn.roborally.model.board.BoardDefinition;
 import io.github.hakanmtn.roborally.protocol.*;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -17,6 +19,7 @@ public class ChatServer {
   private String selectedMap;
   private final List<String> availableMaps = List.of("Dizzy Highway");
   private boolean gameStarted;
+  private BoardDefinition boardDefinition;
 
   public static void main(String[] args) throws IOException {
     new ChatServer().start();
@@ -203,7 +206,47 @@ public class ChatServer {
     if(gameStarted || !canStartGame()) {
       return false;
     }
+
+    String resourcePath = switch (selectedMap){
+      case "Dizzy Highway" -> "/maps/DizzyHighway.json";
+      default -> throw new IllegalStateException("No board configured for map: " + selectedMap);
+    };
+
+    BoardDefinition loadedBoard;
+
+    try{
+        loadedBoard = new BoardFileLoader().loadUniversityMap(resourcePath);
+    }catch(IOException e){
+      throw new IllegalStateException("Could not load selected map: " + selectedMap, e);
+    }
+
+    boardDefinition = loadedBoard;
     gameStarted = true;
     return true;
+  }
+
+  synchronized BoardDefinition getBoardDefinition() {
+    return boardDefinition;
+  }
+
+  void startGameIfReady() {
+    if(!tryStartGame()) {
+      return;
+    }
+
+    BoardDefinition definition = getBoardDefinition();
+
+    JsonArray gameMap = new BoardMapper().mapBoard(
+            definition.board(),
+            definition.width(),
+            definition.height()
+    );
+
+    GameStartedBody body = new GameStartedBody(gameMap);
+    ProtocolMessage<GameStartedBody> protocolMessage = new ProtocolMessage<>("GameStarted", body);
+
+    JsonMessageCodec codec = new JsonMessageCodec();
+    broadcast(codec.encode(protocolMessage));
+
   }
 }

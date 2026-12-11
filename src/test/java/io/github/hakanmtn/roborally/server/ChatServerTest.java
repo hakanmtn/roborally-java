@@ -2,9 +2,11 @@ package io.github.hakanmtn.roborally.server;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.github.hakanmtn.roborally.protocol.PlayerAddedBody;
-import io.github.hakanmtn.roborally.protocol.PlayerStatusBody;
-import io.github.hakanmtn.roborally.protocol.PlayerValuesBody;
+import com.google.gson.JsonObject;
+import io.github.hakanmtn.roborally.model.board.BoardDefinition;
+import io.github.hakanmtn.roborally.protocol.*;
+
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -393,5 +395,72 @@ class ChatServerTest {
     assertTrue(chatServer.trySelectMap(alexId, "Dizzy Highway"));
 
     assertTrue(chatServer.tryStartGame());
+  }
+
+  @Test
+  void startingGameLoadsSelectedBoard(){
+    ChatServer server = new ChatServer();
+
+    int alexId = server.assignClientId();
+    int samId = server.assignClientId();
+
+    assertTrue(server.trySelectFigure(alexId, new PlayerValuesBody("Alex", 5)));
+    assertTrue(server.trySelectFigure(samId, new PlayerValuesBody("Sam", 2)));
+
+    assertTrue(server.trySetReady(alexId, true));
+    assertTrue(server.trySetReady(samId, true));
+    assertTrue(server.trySelectMap(alexId, "Dizzy Highway"));
+
+    assertTrue(server.tryStartGame());
+
+    BoardDefinition definition = server.getBoardDefinition();
+
+    assertNotNull(definition);
+
+    assertEquals(13, definition.width());
+    assertEquals(10, definition.height());
+
+  }
+
+  private static class RecordingChatServer extends ChatServer {
+    private final List<String> messages = new ArrayList<>();
+
+    @Override
+    void broadcast(String message) {
+      messages.add(message);
+    }
+  }
+
+  @Test
+  void startingGameBroadcastsGameStartedOnlyOnce(){
+    RecordingChatServer server = new RecordingChatServer();
+
+    int alexId = server.assignClientId();
+    int samId = server.assignClientId();
+
+    assertTrue(server.trySelectFigure(alexId, new PlayerValuesBody("Alex", 5)));
+    assertTrue(server.trySelectFigure(samId, new PlayerValuesBody("Sam", 2)));
+
+    assertTrue(server.trySetReady(alexId, true));
+    assertTrue(server.trySetReady(samId, true));
+    assertTrue(server.trySelectMap(alexId, "Dizzy Highway"));
+
+    server.startGameIfReady();
+    server.startGameIfReady();
+
+    assertEquals(1, server.messages.size());
+
+    JsonMessageCodec codec = new JsonMessageCodec();
+    ProtocolMessage<JsonObject> message = (ProtocolMessage<JsonObject>) codec.decode(server.messages.get(0));
+
+    assertEquals("GameStarted" , message.messageType());
+
+    GameStartedBody body = codec.decodeBody(message.messageBody(),  GameStartedBody.class);
+
+    assertEquals(13, body.gameMap().size());
+    assertEquals(10, body.gameMap().get(0).getAsJsonArray().size());
+
+
+
   }
 }

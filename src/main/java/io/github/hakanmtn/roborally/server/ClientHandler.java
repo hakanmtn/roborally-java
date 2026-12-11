@@ -221,6 +221,8 @@ public class ClientHandler implements Runnable {
     if (!Objects.equals(previousSelectorId, currentSelectorId)) {
       server.requestMapSelection();
     }
+
+    server.startGameIfReady();
   }
 
   private void handleMapSelected(int clientId, MapSelectedBody selection) throws IOException {
@@ -231,6 +233,8 @@ public class ClientHandler implements Runnable {
     }
 
     server.broadcast(CODEC.encode(new ProtocolMessage<>("MapSelected", selection)));
+
+    server.startGameIfReady();
   }
 
   private void handleSendChat(int clientId, SendChatBody chat) throws IOException {
